@@ -47,6 +47,9 @@ export async function proxy(request: NextRequest) {
     url.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
+  // Cuenta que pidió la página: el service worker solo guarda páginas marcadas, y si la cuenta cambia borra
+  // las de la anterior antes de guardar (S-02, teléfonos compartidos). Solo la recibe el propio navegador.
+  response.headers.set('X-SR-Viewer', typeof data?.claims?.sub === 'string' ? data.claims.sub : 'anon');
   return response;
 }
 

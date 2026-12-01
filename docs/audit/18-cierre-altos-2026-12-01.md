@@ -1,0 +1,15 @@
+# Cierre de S-06, S-01 y S-02 (01/12/2026)
+
+Respuesta a tres de los cuatro riesgos altos del [informe del 30/11](16-informe-qa-seguridad-2026-11-30.md). El cuarto, O-01 (copia de los archivos de Storage), necesita las cuentas y un proyecto aislado: sigue abierto.
+
+| ID | Qué se cambió | Cómo se comprobó |
+|---|---|---|
+| **S-06** · destino de las pruebas | `scripts/test-target.mjs`: antes de la primera escritura, las E2E (`tests/e2e/helpers.ts`) y `scripts/staging-test-users.mjs` exigen Supabase local o un proyecto confirmado con `TEST_SUPABASE_REF`, y rechazan siempre el de la app publicada y `SUPABASE_ENV` de producción. El script de cuentas aborta si falta la provincia o el municipio (antes, null = alcance provincial) y si un rol existente tiene otro alcance. `e2e.yml` pasa `TEST_SUPABASE_REF` desde las variables del entorno `e2e-staging`. | `src/lib/test-target.test.ts` (4 pruebas: local, confirmado, producción, destinos inválidos). Contra el `.env.local` actual, el script se detiene con «Este es el proyecto de la app publicada» sin escribir. |
+| **S-01** · autor de los pendientes | Cada item de la cola (`src/lib/outbox.ts`) guarda `ownerId`. `flushOutbox` solo envía los de la cuenta con sesión; lo de otra cuenta queda para cuando vuelva a entrar, y lo guardado sin autor (antes de este cambio) no se envía solo. `OutboxSync` recibe la cuenta y se reinicia al cambiarla (`key`). | `npm run check` y tipos. Sin prueba automática de IndexedDB en el proyecto: se revisó por código. Prueba de cierre pendiente con dos cuentas sintéticas en el proyecto de pruebas: B envía 0 items de A y A recupera el suyo al volver. |
+| **S-02** · caché offline personalizada | `src/proxy.ts` marca cada página con la cuenta que la pidió (`X-SR-Viewer`). `public/sw.js` (v2) solo guarda páginas marcadas y, si la cuenta cambia, borra las de la anterior antes de guardar. `VERSION` v1 → v2: las páginas guardadas por instalaciones antiguas se descartan al activarse. Al salir, `clearOfflineCaches` borra las cachés desde la página y espera a que termine (antes era un mensaje al worker sin confirmación). | Con la app compilada en local: cabecera `x-sr-viewer: anon`; la caché registra su dueño; al simular una caché de «cuenta-A», la página de A desaparece al guardar la siguiente; sin red, `/mapa` guardado abre; al salir no queda ninguna caché de páginas ni datos. |
+
+**Queda dentro del riesgo aceptable de S-02:** si la sesión de A vence sin pasar por «Salir» y otra persona usa el teléfono **sin conexión y sin entrar**, puede ver las páginas guardadas de A hasta la siguiente visita con red. En cuanto haya una navegación con red, la caché pasa a la nueva identidad (o a «anon») y lo de A se borra.
+
+**Sigue abierto:** O-01 y los 16 hallazgos medios y bajos del informe (entre ellos F-01: las fotos de un reporte de la cola se pierden si la subida se corta después de crear el reporte).
+
+**Para cerrar con evidencia E2E** (puerta del informe): crear el proyecto de pruebas aparte, poner su referencia en `TEST_SUPABASE_REF` y correr las E2E contra él. La base de la app publicada ya no las acepta.

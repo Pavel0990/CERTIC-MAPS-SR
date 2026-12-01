@@ -31,7 +31,12 @@ type Choice =
 
 const MAX_PHOTOS = 3;
 
-export function ReportWizard({ catalogs, initialType }: { catalogs: ReportCatalogs; initialType?: string }) {
+export function ReportWizard({ catalogs, initialType, viewerId }: {
+  catalogs: ReportCatalogs;
+  initialType?: string;
+  /** Autor del reporte: si queda en la cola, solo se envía con esta cuenta (S-01) */
+  viewerId: string;
+}) {
   const toast = useToast();
   const { state: geo, locate } = useGeolocation();
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -139,7 +144,7 @@ export function ReportWizard({ catalogs, initialType }: { catalogs: ReportCatalo
           };
     try {
       const r = await sendOrQueue(
-        { id: key, kind: choice.flow, payload, photos: photos.photos.map((p) => p.blob) },
+        { id: key, ownerId: viewerId, kind: choice.flow, payload, photos: photos.photos.map((p) => p.blob) },
         (entity, id, blobs) => uploadPhotos(entity, id, blobs),
       );
       if (r.outcome === 'rejected') {

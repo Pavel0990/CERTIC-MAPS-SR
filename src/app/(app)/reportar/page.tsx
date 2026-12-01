@@ -6,10 +6,11 @@ import { ReportWizard } from './report-wizard';
 export const metadata: Metadata = { title: 'Reportar' };
 
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
-  await requireViewer('/reportar');
+  const viewer = await requireViewer('/reportar');
   const [{ tipo }, catalogs] = await Promise.all([searchParams, getCatalogs()]);
   return (
     <ReportWizard
+      viewerId={viewer.id}
       initialType={tipo}
       catalogs={{ trafficTypes: catalogs.trafficTypes, requestCategories: catalogs.requestCategories, municipalities: catalogs.municipalities }}
     />

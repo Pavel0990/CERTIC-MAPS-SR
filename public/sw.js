@@ -7,14 +7,20 @@
 //   · Páginas: NetworkFirst SOLO para las públicas y el formulario de reporte; las demás NetworkOnly.
 //     Sin red y sin copia: /offline.
 //   · Todo lo demás (datos de usuario, auth, panel, búsqueda): red directa, nunca se guarda.
-// Al salir de la cuenta la app pide borrar las páginas guardadas (mensaje CLEAR_USER_CACHE).
+// Al salir de la cuenta la app borra las páginas guardadas (src/lib/pwa.ts, clearOfflineCaches).
+// Teléfonos compartidos (S-02): cada página llega marcada con la cuenta que la pidió (cabecera X-SR-Viewer,
+// src/proxy.ts). Solo se guardan páginas marcadas, y si la cuenta cambia se borran las de la anterior antes de
+// guardar la nueva: sin conexión nadie ve páginas personalizadas de otra cuenta que haya entrado después.
 // Actualizaciones: la versión nueva espera hasta que la persona acepta (mensaje SKIP_WAITING).
 
-const VERSION = 'v1';
+// v2: las páginas guardadas por v1 no tenían dueño; al activarse se descartan (activate borra lo que no es v2)
+const VERSION = 'v2';
 const STATIC = `sr-static-${VERSION}`;
 const PAGES = `sr-pages-${VERSION}`;
 const DATA = `sr-data-${VERSION}`;
 const OFFLINE_URL = '/offline';
+/** Entrada especial de la caché de páginas que guarda de qué cuenta son las páginas guardadas */
+const OWNER_KEY = '/__sr-owner';
 const PRECACHE = [OFFLINE_URL, '/icons/icon-192.png', '/icons/icon.svg', '/manifest.webmanifest'];
 
 const CACHEABLE_PAGES = [/^\/$/, /^\/mapa$/, /^\/reportar$/, /^\/turismo\/[^/]+$/, /^\/rutas\/[^/]+$/, /^\/negocios\/(?!registrar$)[^/]+$/];
@@ -97,15 +103,29 @@ async function staleWhileRevalidate(event, request) {
 }
 
 async function networkFirst(request) {
-  const cache = await caches.open(PAGES);
+  let response;
   try {
-    const response = await fetch(request);
-    // Solo respuestas finales propias: nunca redirecciones (p. ej. a /entrar) ni errores
-    if (response.ok && !response.redirected) await cache.put(request, response.clone());
-    return response;
+    response = await fetch(request);
   } catch {
+    const cache = await caches.open(PAGES);
     return (await cache.match(request)) ?? (await caches.match(OFFLINE_URL)) ?? Response.error();
   }
+  // Solo respuestas finales propias y marcadas con su cuenta: nunca redirecciones (p. ej. a /entrar) ni errores
+  const viewer = response.headers.get('X-SR-Viewer');
+  if (response.ok && !response.redirected && viewer) await putPage(request, response.clone(), viewer);
+  return response;
+}
+
+/** Guarda una página de `viewer`. Si las guardadas son de otra cuenta, las borra antes (S-02). */
+async function putPage(request, response, viewer) {
+  let cache = await caches.open(PAGES);
+  const owner = await cache.match(OWNER_KEY);
+  if (!owner || (await owner.text()) !== viewer) {
+    await caches.delete(PAGES);
+    cache = await caches.open(PAGES);
+    await cache.put(OWNER_KEY, new Response(viewer));
+  }
+  await cache.put(request, response);
 }
 
 async function networkOrOffline(request) {
