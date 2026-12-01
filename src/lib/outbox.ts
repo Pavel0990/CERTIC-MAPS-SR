@@ -2,10 +2,14 @@
 // Cola de envío offline (ARCHITECTURE.md §6.4). Guarda reportes con sus fotos en IndexedDB y los
 // reintenta al volver la conexión. Cada item conserva su idempotency_key: un reintento nunca duplica.
 // Si la sesión venció, el item queda "requiere iniciar sesión"; nunca se descarta en silencio.
+// Cada item lleva el id de su autor y solo se envía con la sesión de esa misma persona: en un teléfono
+// compartido, un reporte guardado nunca sale a nombre de otra cuenta (S-01).
 
 export type OutboxKind = 'traffic' | 'request';
 export interface OutboxItem {
   id: string; // = idempotency key
+  /** Cuenta que lo creó. Los items guardados antes de este campo no lo tienen: no se envían solos. */
+  ownerId?: string;
   kind: OutboxKind;
   payload: Record<string, unknown>;
   photos: Blob[];
@@ -55,7 +59,7 @@ export type SendResult =
  * `uploadPhotos` se inyecta para no acoplar esta cola a un módulo de dominio.
  */
 export async function sendOrQueue(
-  item: Omit<OutboxItem, 'attempts' | 'state' | 'createdAt'>,
+  item: Omit<OutboxItem, 'attempts' | 'state' | 'createdAt' | 'ownerId'> & { ownerId: string },
   uploadPhotos: (entity: 'traffic_report' | 'citizen_request', id: string, photos: Blob[]) => Promise<{ errors: string[] }>,
 ): Promise<SendResult> {
   const full: OutboxItem = { ...item, attempts: 0, state: 'pending', createdAt: Date.now() };
@@ -107,9 +111,12 @@ async function attempt(
   return { outcome: 'sent', entityId, response: body, photoErrors: photos.errors };
 }
 
-/** Reintenta todo lo pendiente (al volver la conexión o al abrir la app). */
-export async function flushOutbox(uploadPhotos: Parameters<typeof sendOrQueue>[1]) {
-  const items = (await outbox.all()).filter((i) => i.state !== 'rejected');
+/**
+ * Reintenta lo pendiente de `ownerId` (al volver la conexión o al abrir la app). Lo de otras cuentas se queda
+ * guardado para cuando esa persona vuelva a entrar; lo que no tiene autor (de antes de S-01) no se envía solo.
+ */
+export async function flushOutbox(ownerId: string, uploadPhotos: Parameters<typeof sendOrQueue>[1]) {
+  const items = (await outbox.all()).filter((i) => i.state !== 'rejected' && i.ownerId === ownerId);
   let sent = 0;
   let photoErrors = 0; // fotos que no subieron: el reporte llegó, pero hay que decirlo
   const rejected: string[] = []; // motivos, para avisar: un reporte guardado nunca desaparece en silencio

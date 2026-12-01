@@ -36,6 +36,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      # Referencia del proyecto de PRUEBAS (variable del entorno e2e-staging). Sin ella, o si apunta al proyecto
+      # de la app publicada, las pruebas se detienen antes de escribir nada (scripts/test-target.mjs, S-06)
+      TEST_SUPABASE_REF: ${{ vars.TEST_SUPABASE_REF }}
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       APP_TIMEZONE: America/Santo_Domingo
       DEFAULT_PROVINCE_CODE: SR

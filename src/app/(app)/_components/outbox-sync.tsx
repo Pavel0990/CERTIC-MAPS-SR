@@ -12,7 +12,7 @@ let flushing = false; // una sola ejecución a la vez (StrictMode monta dos vece
  * Envía la cola de reportes hechos sin conexión (§6.4) al abrir la app y al volver la red.
  * Cada item lleva su idempotency_key: aunque se envíe dos veces, el servidor crea un solo reporte.
  */
-export function OutboxSync() {
+export function OutboxSync({ viewerId }: { viewerId: string }) {
   const toast = useToast();
   const router = useRouter();
 
@@ -21,7 +21,7 @@ export function OutboxSync() {
       if (flushing || !navigator.onLine) return;
       flushing = true;
       try {
-        const { sent, rejected, photoErrors } = await flushOutbox((entity, id, blobs) => uploadPhotos(entity, id, blobs));
+        const { sent, rejected, photoErrors } = await flushOutbox(viewerId, (entity, id, blobs) => uploadPhotos(entity, id, blobs));
         if (sent > 0) {
           toast.show(sent === 1 ? 'Enviamos el reporte que tenías pendiente.' : `Enviamos ${sent} reportes que tenías pendientes.`);
           router.refresh();
@@ -40,7 +40,7 @@ export function OutboxSync() {
     // Si falló el servidor (no la señal) no llega ningún evento 'online': se reintenta cada 2 minutos
     const retry = window.setInterval(sync, 120_000);
     return () => { window.removeEventListener('online', sync); window.clearInterval(retry); };
-  }, [toast, router]);
+  }, [toast, router, viewerId]);
 
   return null;
 }

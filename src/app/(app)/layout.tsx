@@ -10,7 +10,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const unread = viewer ? await countUnread(await createClient()) : 0;
   return (
     <div className="min-h-dvh md:pl-[88px]">
-      {viewer && <OutboxSync />}
+      {/* Envía solo los pendientes de esta cuenta; key: al cambiar de cuenta se reinicia (S-01) */}
+      {viewer && <OutboxSync key={viewer.id} viewerId={viewer.id} />}
       <AppNav signedIn={!!viewer} isStaff={!!viewer?.isStaff} isEntrepreneur={!!viewer?.isEntrepreneur} unread={unread}
         avatar={viewer ? { src: avatarUrl(viewer.id, viewer.avatarVersion), name: viewer.displayName } : null} />
       <main id="contenido" className="pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0">
